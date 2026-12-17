@@ -233,7 +233,7 @@ function tick(ts) {
   NODES.forEach((node, idx) => {
     const f = faults[node];
     if (f.ticks > 0) { if (--f.ticks === 0) f.type = null; }
-    else if (ts !== undefined && Math.random() < ANOMALY_PROBABILITY) {
+    else if (ts === undefined && Math.random() < ANOMALY_PROBABILITY) {  // live ticks only; the warmup stays healthy
       f.type = Object.keys(PROFILES)[Math.floor(Math.random() * 3)];
       f.ticks = 5 + Math.floor(Math.random() * 16);
     }

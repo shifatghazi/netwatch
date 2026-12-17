@@ -29,6 +29,8 @@ core, gRPC API, and live web dashboard.
 
 ## Live demo
 
+**[netwatch-blue.vercel.app](https://netwatch-blue.vercel.app)**
+
 The hosted demo (`web/`) runs on Vercel as a static site. Telemetry for three nodes is simulated in the browser at 1 Hz, and every sample goes through the same C++ detection core (`src/detector.hpp`, with the per-metric thresholds and severity rules from `src/engine.cpp`) compiled to **WebAssembly** (`wasm/netwatch_wasm.cpp`, ~26 KB). Use **Inject fault** to trigger a latency spike, packet storm or link degradation on any node and watch the detector raise alerts. The inotify daemon, gRPC streaming API and Docker stack need a Linux host, so they run locally (see Quick start).
 
 Rebuild the WebAssembly module with `./scripts/build_wasm.sh` (needs `pip install ziglang`).
