@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetWatch — Live Demo</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --border:    #30363d;
+    --text:      #e6edf3;
+    --muted:     #8b949e;
+    --critical:  #f85149;
+    --major:     #ff7b72;
+    --minor:     #e3b341;
+    --warning:   #3fb950;
+    --blue:      #58a6ff;
+    --green:     #3fb950;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', monospace; font-size: 13px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.5px; color: var(--blue); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px; padding: 16px 24px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; }
+  .stat-card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+  .stat-card .value { font-size: 28px; font-weight: 700; }
+  .stat-card.critical .value { color: var(--critical); }
+  .stat-card.major    .value { color: var(--major); }
+  .stat-card.minor    .value { color: var(--minor); }
+  .stat-card.total    .value { color: var(--blue); }
+
+  .main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 24px 16px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .panel-header { padding: 10px 16px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .panel-body { padding: 12px; }
+
+  .chart-wrap { position: relative; height: 180px; }
+
+  .alerts-list { max-height: 380px; overflow-y: auto; }
+  .alert-row { display: grid; grid-template-columns: 70px 120px 130px 1fr auto; gap: 8px; align-items: center; padding: 7px 14px; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .alert-row:hover { background: rgba(255,255,255,0.03); }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+  .badge.CRITICAL { background: rgba(248,81,73,0.2); color: var(--critical); }
+  .badge.MAJOR    { background: rgba(255,123,114,0.2); color: var(--major); }
+  .badge.MINOR    { background: rgba(227,179,65,0.2); color: var(--minor); }
+  .badge.WARNING  { background: rgba(63,185,80,0.2); color: var(--warning); }
+
+  .node-id   { color: var(--blue); font-family: monospace; }
+  .metric    { color: var(--muted); }
+  .z-score   { color: var(--text); font-family: monospace; text-align: right; }
+  .ts        { color: var(--muted); font-size: 10px; }
+
+  .node-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .node-card { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .node-card .node-name { color: var(--blue); font-family: monospace; margin-bottom: 8px; font-size: 11px; }
+  .metric-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .metric-row .mk { color: var(--muted); font-size: 10px; }
+  .metric-row .mv { font-family: monospace; font-size: 11px; }
+  .mv.ok       { color: var(--green); }
+  .mv.warn     { color: var(--minor); }
+  .mv.critical { color: var(--critical); }
+
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; font-size: 11px; cursor: pointer; }
+
+  .full-width { grid-column: 1 / -1; }
+  .banner { margin: 16px 24px 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 12px; line-height: 1.5; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .banner b { color: var(--text); }
+  .banner a { color: var(--blue); }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  button { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 5px 10px; font-size: 11px; cursor: pointer; }
+  button:hover { border-color: var(--blue); }
+  button.primary { border-color: var(--critical); color: var(--critical); }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr 1fr; } .main { grid-template-columns: 1fr; } .two-col { grid-column: auto; } .node-grid { grid-template-columns: 1fr; } .alert-row { grid-template-columns: 70px 70px 1fr 1fr auto; } }
+  .two-col { grid-column: span 2; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <span class="status-dot" id="status-dot"></span>
+    <h1 style="display:inline">NetWatch</h1>
+    <span style="color:var(--muted); margin-left:8px; font-size:11px">real-time network anomaly detection engine</span>
+  </div>
+  <div style="color:var(--muted); font-size:11px" id="last-update">connecting...</div>
+</header>
+
+<div class="banner">
+  <div><b>Hosted demo.</b> Telemetry for 3 nodes is simulated in your browser at 1 Hz, and every sample goes through the
+  NetWatch C++ detection core (rolling-window Z-score, <code>src/detector.hpp</code>) compiled to <b>WebAssembly</b>.
+  The full stack (inotify daemon, gRPC streaming, Docker) runs locally: <a href="https://github.com/shifatghazi/netwatch" target="_blank" rel="noopener">GitHub</a>.</div>
+  <div class="controls">
+    <select id="fault-node"></select>
+    <select id="fault-type">
+      <option value="latency_spike">Latency spike</option>
+      <option value="packet_storm">Packet storm</option>
+      <option value="link_degradation">Link degradation</option>
+    </select>
+    <button class="primary" onclick="injectFault()">Inject fault</button>
+    <button onclick="resetDemo()">Reset</button>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="stat-card total">
+    <div class="label">Total alerts</div>
+    <div class="value" id="stat-total">—</div>
+  </div>
+  <div class="stat-card critical">
+    <div class="label">Critical</div>
+    <div class="value" id="stat-critical">—</div>
+  </div>
+  <div class="stat-card major">
+    <div class="label">Major</div>
+    <div class="value" id="stat-major">—</div>
+  </div>
+  <div class="stat-card minor">
+    <div class="label">Minor / warning</div>
+    <div class="value" id="stat-minor">—</div>
+  </div>
+</div>
+
+<div class="main">
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>Alert history</span>
+      <select id="sev-filter" onchange="refreshAlerts()">
+        <option value="">All severities</option>
+        <option value="WARNING">Warning+</option>
+        <option value="MINOR">Minor+</option>
+        <option value="MAJOR">Major+</option>
+        <option value="CRITICAL">Critical only</option>
+      </select>
+    </div>
+    <div class="panel-body" style="padding:0">
+      <div class="alert-row" style="background:rgba(255,255,255,0.04); font-size:10px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:0.5px">
+        <span>Severity</span><span>Time</span><span>Node</span><span>Metric</span><span>Z-score</span>
+      </div>
+      <div class="alerts-list" id="alerts-list">
+        <div style="padding:20px; text-align:center; color:var(--muted)">Loading alerts...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span>Alerts by metric</span></div>
+    <div class="panel-body">
+      <div class="chart-wrap"><canvas id="metric-chart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel two-col">
+    <div class="panel-header"><span>Node telemetry — latest snapshot</span></div>
+    <div class="panel-body">
+      <div class="node-grid" id="node-grid">
+        <div style="color:var(--muted)">Loading node data...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>Latency over time</span>
+      <select id="node-filter-latency" onchange="refreshCharts()">
+        </select>
+    </div>
+    <div class="panel-body">
+      <div class="chart-wrap"><canvas id="latency-chart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span>Alert severity distribution</span></div>
+    <div class="panel-body">
+      <div class="chart-wrap"><canvas id="sev-chart"></canvas></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Simulator (port of scripts/telemetry_simulator.py) ────────────────────────
+const NODES = ['node-toronto-01', 'node-ottawa-02', 'node-montreal-03'];
+const METRICS = ['latency_ms', 'packet_loss_pct', 'jitter_ms', 'link_util_pct', 'error_rate'];
+const SEVERITIES = ['WARNING', 'MINOR', 'MAJOR', 'CRITICAL'];
+const ANOMALY_PROBABILITY = 0.01;  // per node per tick; lower than the CLI sim so the demo isn't all red
+const NORMAL = {
+  latency_ms: [12.0, 1.5], packet_loss_pct: [0.01, 0.005], jitter_ms: [0.8, 0.2],
+  link_util_pct: [45.0, 8.0], error_rate: [1e-9, 5e-10] };
+const PROFILES = {
+  latency_spike:    { latency_ms: [180, 30], packet_loss_pct: [0.5, 0.1], jitter_ms: [25, 5], link_util_pct: [90, 5], error_rate: [1e-9, 5e-10] },
+  packet_storm:     { latency_ms: [45, 10], packet_loss_pct: [15, 3], jitter_ms: [8, 2], link_util_pct: [99, 0.5], error_rate: [1e-8, 1e-9] },
+  link_degradation: { latency_ms: [20, 3], packet_loss_pct: [2.5, 0.5], jitter_ms: [3, 1], link_util_pct: [44, 8], error_rate: [1e-6, 1e-7] } };
+
+function gauss(mean, std) {
+  let u = 0; while (u === 0) u = Math.random();
+  return mean + std * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random());
+}
+function sample(profile) {
+  const m = {};
+  for (const k of METRICS) m[k] = Math.max(0, gauss(profile[k][0], profile[k][1]));
+  m.link_util_pct = Math.min(m.link_util_pct, 100);
+  return m;
+}
+
+// ── Detection core (C++ → WebAssembly) ────────────────────────────────────────
+let nw = null;
+async function loadEngine() {
+  const stub = () => 0;  // the core does no I/O; satisfy the WASI imports
+  const { instance } = await WebAssembly.instantiateStreaming(fetch('netwatch.wasm'),
+    { wasi_snapshot_preview1: { fd_close: stub, fd_seek: stub, fd_write: stub } });
+  nw = instance.exports;
+  nw._initialize();
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let alerts, frames, faults, simTime;
+function resetState() {
+  alerts = []; frames = []; simTime = Date.now();
+  faults = Object.fromEntries(NODES.map(n => [n, { type: null, ticks: 0 }]));
+  if (nw) nw.nw_reset();
+}
+
+function tick(ts) {
+  NODES.forEach((node, idx) => {
+    const f = faults[node];
+    if (f.ticks > 0) { if (--f.ticks === 0) f.type = null; }
+    else if (ts !== undefined && Math.random() < ANOMALY_PROBABILITY) {
+      f.type = Object.keys(PROFILES)[Math.floor(Math.random() * 3)];
+      f.ticks = 5 + Math.floor(Math.random() * 16);
+    }
+    const m = sample(f.type ? PROFILES[f.type] : NORMAL);
+    const t = ts ?? simTime;
+    frames.push({ timestamp: t, node_id: node, anomaly_injected: f.type, metrics: m });
+    const n = nw.nw_process(idx, m.latency_ms, m.packet_loss_pct, m.jitter_ms, m.link_util_pct, m.error_rate);
+    for (let i = 0; i < n; i++) {
+      alerts.push({ timestamp: t, node_id: node, metric: METRICS[nw.nw_alert_metric(i)],
+        observed_value: nw.nw_alert_value(i), z_score: nw.nw_alert_z(i),
+        severity: SEVERITIES[nw.nw_alert_severity(i)], threshold: nw.nw_alert_threshold(i) });
+    }
+  });
+  if (frames.length > 600) frames.splice(0, frames.length - 600);
+  if (alerts.length > 500) alerts.splice(0, alerts.length - 500);
+}
+
+// Pre-fill 40 s of healthy baseline so the detector is warmed up (min_samples = 30)
+// when the page opens, instead of making visitors wait.
+function warmup() {
+  const start = Date.now() - 40000;
+  for (let s = 0; s < 40; s++) tick(start + s * 1000);
+  simTime = Date.now();
+}
+
+function injectFault() {
+  const node = document.getElementById('fault-node').value;
+  faults[node] = { type: document.getElementById('fault-type').value, ticks: 8 };
+}
+function resetDemo() { resetState(); warmup(); refresh(); }
+
+// ── API shim: same shapes the Flask dashboard API returns ─────────────────────
+function apiAlerts(limit, minSev) {
+  const min = minSev ? SEVERITIES.indexOf(minSev) : 0;
+  return { alerts: alerts.filter(a => SEVERITIES.indexOf(a.severity) >= min).slice(-limit).reverse() };
+}
+function apiStats() {
+  const by_severity = {}, by_metric = {}, node_latest = {};
+  for (const a of alerts) { by_severity[a.severity] = (by_severity[a.severity] || 0) + 1; by_metric[a.metric] = (by_metric[a.metric] || 0) + 1; }
+  for (const f of frames) node_latest[f.node_id] = f.metrics;
+  return { total_alerts: alerts.length, by_severity, by_metric, node_latest, nodes: NODES };
+}
+function apiTelemetry(limit, node) {
+  if (node) return { frames: frames.filter(f => f.node_id === node).slice(-limit) };
+  // all nodes: average latency per tick
+  const byTs = new Map();
+  for (const f of frames) { const e = byTs.get(f.timestamp) || { sum: 0, n: 0 }; e.sum += f.metrics.latency_ms; e.n++; byTs.set(f.timestamp, e); }
+  return { frames: [...byTs.entries()].slice(-limit).map(([t, e]) => ({ timestamp: t, metrics: { latency_ms: e.sum / e.n } })) };
+}
+
+// ── Dashboard (from dashboard/index.html) ─────────────────────────────────────
+const CHART_OPTS = { animation: false, responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { labels: { color: '#8b949e', font: { size: 11 } } } },
+  scales: { x: { ticks: { color: '#8b949e', font:{size:10}, maxTicksLimit: 8 }, grid: { color: '#21262d' } },
+            y: { ticks: { color: '#8b949e', font:{size:10} }, grid: { color: '#21262d' } } } };
+let latencyChart, sevChart, metricChart;
+
+function initCharts() {
+  latencyChart = new Chart(document.getElementById('latency-chart'), {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Latency (ms)', data: [], borderColor: '#58a6ff',
+      backgroundColor: 'rgba(88,166,255,0.1)', fill: true, tension: 0.3, pointRadius: 0, borderWidth: 1.5 }]},
+    options: CHART_OPTS });
+  sevChart = new Chart(document.getElementById('sev-chart'), {
+    type: 'doughnut',
+    data: { labels: ['Critical', 'Major', 'Minor', 'Warning'],
+      datasets: [{ data: [0,0,0,0], borderWidth: 0,
+        backgroundColor: ['rgba(248,81,73,0.8)','rgba(255,123,114,0.8)','rgba(227,179,65,0.8)','rgba(63,185,80,0.8)'] }] },
+    options: { responsive:true, maintainAspectRatio:false, animation:false,
+      plugins: { legend: { labels: { color:'#8b949e', font:{size:11} } } } } });
+  metricChart = new Chart(document.getElementById('metric-chart'), {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label: 'Count', data: [], backgroundColor: 'rgba(88,166,255,0.6)', borderRadius: 4 }] },
+    options: { ...CHART_OPTS, plugins: { legend: { display: false } },
+      scales: { ...CHART_OPTS.scales, y: { ...CHART_OPTS.scales.y, beginAtZero: true, ticks: { ...CHART_OPTS.scales.y.ticks, precision: 0 } } } } });
+}
+
+function fmtTime(ts) { return new Date(ts).toLocaleTimeString(); }
+
+function alertRow(a) {
+  return `<div class="alert-row" title="${a.metric} = ${a.observed_value.toPrecision(4)} (threshold ${a.threshold}σ)">
+    <span><span class="badge ${a.severity}">${a.severity}</span></span>
+    <span class="ts">${fmtTime(a.timestamp)}</span>
+    <span class="node-id">${a.node_id}</span>
+    <span class="metric">${a.metric}</span>
+    <span class="z-score">${a.z_score.toFixed(2)}σ</span>
+  </div>`;
+}
+
+function refreshAlerts() {
+  const data = apiAlerts(80, document.getElementById('sev-filter').value);
+  document.getElementById('alerts-list').innerHTML = data.alerts.length
+    ? data.alerts.map(alertRow).join('')
+    : '<div style="padding:20px;text-align:center;color:var(--muted)">No alerts yet. Inject a fault above, or wait for a random one.</div>';
+}
+
+function refreshStats() {
+  const data = apiStats();
+  document.getElementById('stat-total').textContent    = data.total_alerts;
+  document.getElementById('stat-critical').textContent = data.by_severity['CRITICAL'] || 0;
+  document.getElementById('stat-major').textContent    = data.by_severity['MAJOR'] || 0;
+  document.getElementById('stat-minor').textContent    = (data.by_severity['MINOR']||0) + (data.by_severity['WARNING']||0);
+  sevChart.data.datasets[0].data = ['CRITICAL','MAJOR','MINOR','WARNING'].map(s => data.by_severity[s] || 0);
+  sevChart.update();
+  const metrics = Object.entries(data.by_metric).sort((a,b) => b[1]-a[1]);
+  metricChart.data.labels = metrics.map(m => m[0].replace('_pct','').replace('_ms','').replace('_',' '));
+  metricChart.data.datasets[0].data = metrics.map(m => m[1]);
+  metricChart.update();
+  document.getElementById('node-grid').innerHTML = Object.entries(data.node_latest).map(([nid, m]) => {
+    const latClass = m.latency_ms > 50 ? 'critical' : m.latency_ms > 25 ? 'warn' : 'ok';
+    const lossClass = m.packet_loss_pct > 1 ? 'critical' : m.packet_loss_pct > 0.1 ? 'warn' : 'ok';
+    const utilClass = m.link_util_pct > 85 ? 'critical' : m.link_util_pct > 70 ? 'warn' : 'ok';
+    const berClass = m.error_rate > 1e-7 ? 'critical' : 'ok';
+    const f = faults[nid];
+    return `<div class="node-card">
+      <div class="node-name">${nid}${f.type ? ` <span class="badge CRITICAL">${f.type.replace('_',' ')}</span>` : ''}</div>
+      <div class="metric-row"><span class="mk">Latency</span><span class="mv ${latClass}">${m.latency_ms.toFixed(1)} ms</span></div>
+      <div class="metric-row"><span class="mk">Pkt loss</span><span class="mv ${lossClass}">${m.packet_loss_pct.toFixed(3)}%</span></div>
+      <div class="metric-row"><span class="mk">Jitter</span><span class="mv ok">${m.jitter_ms.toFixed(2)} ms</span></div>
+      <div class="metric-row"><span class="mk">Utilization</span><span class="mv ${utilClass}">${m.link_util_pct.toFixed(1)}%</span></div>
+      <div class="metric-row"><span class="mk">BER</span><span class="mv ${berClass}">${m.error_rate.toExponential(1)}</span></div>
+    </div>`;
+  }).join('');
+}
+
+function refreshCharts() {
+  const data = apiTelemetry(60, document.getElementById('node-filter-latency').value);
+  latencyChart.data.labels = data.frames.map(f => fmtTime(f.timestamp));
+  latencyChart.data.datasets[0].data = data.frames.map(f => f.metrics.latency_ms);
+  latencyChart.update();
+}
+
+function refresh() {
+  refreshStats(); refreshAlerts(); refreshCharts();
+  document.getElementById('last-update').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  const opts = NODES.map(n => `<option value="${n}">${n}</option>`).join('');
+  document.getElementById('fault-node').innerHTML = opts;
+  document.getElementById('node-filter-latency').innerHTML = '<option value="">All nodes (avg)</option>' + opts;
+  initCharts();
+  try { await loadEngine(); }
+  catch (e) {
+    document.getElementById('last-update').textContent = 'Could not load the WebAssembly engine';
+    document.getElementById('status-dot').style.background = '#f85149';
+    return;
+  }
+  resetState(); warmup(); refresh();
+  setInterval(() => { simTime = Date.now(); tick(); refresh(); }, 1000);
+})();
+</script>
+</body>
+</html>

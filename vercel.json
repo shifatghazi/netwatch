@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "",
+  "outputDirectory": "web",
+  "framework": null,
+  "headers": [
+    { "source": "/netwatch.wasm", "headers": [{ "key": "Content-Type", "value": "application/wasm" }] }
+  ]
+}
